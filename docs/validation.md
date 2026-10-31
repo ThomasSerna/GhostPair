@@ -1,5 +1,13 @@
 # GhostPair validation
 
+## Official server compatibility: October 31, 2026
+
+The published Chrome ZIPs for [0.6.6](https://github.com/ThomasSerna/GhostPair/releases/download/v0.6.6/ghostpair-chrome-0.6.6.zip) and [0.7.0](https://github.com/ThomasSerna/GhostPair/releases/download/v0.7.0/ghostpair-chrome-0.7.0.zip) passed four live pairings through `https://ghostpair-3c9f3903aad3.herokuapp.com`: 0.6.6 → 0.6.6, 0.7.0 → 0.7.0, and both host/guest directions of 0.6.6 → 0.7.0. The ZIP SHA-256 values matched the GitHub release asset digests: `76c7d4d5a599e770fefb9f98dc952d0bdb2fe58a3a615c99bf6ca19b8f95954e` for 0.6.6 and `58068bab11580e1f625bafd36869d0db28ad7fb3d5a7dd1329f1feff7bb62bc3` for 0.7.0. The published packages connected using their default settings. The server's `/health` and `/ready` endpoints both returned HTTP 200.
+
+Each pairing connected both participants, decoded shared tab video, applied a remote click and Unicode text, and returned the guest to idle after the host stopped. Tests used Chrome **156.0.8078.76**, two disposable profiles on one Windows computer, a synthetic local page and test copies with site permissions pre-granted. Clipboard sharing was disabled; Edge, native permission prompts, and connections between separate computers or networks were not tested.
+
+A separate build from commit `9f939c2` also passed 0.7.0 → 0.7.0 with default settings and both mixed directions against 0.6.6 with **Connect with GhostPair 0.6.6** enabled on the current build. The cached 0.6.6 ZIP used in these mixed checks had byte-identical extracted contents to the published ZIP, although its archive digest differed. No production deployment was performed.
+
 ## Repository audit fixes: October 28, 2026
 
 Workspace type checks, the production build, **282 Vitest tests across 21 files** and **9 Node CI/release tests** passed. These include fragmented transfer expiry, escaped 256 KiB clipboard text, legacy capability negotiation, signaling-origin validation, saved identities, snapshot publication and the generated-site CI check. `tests/browser/environment-check.mjs` passed build-default precedence, private-value exclusion and disposable package checks.
