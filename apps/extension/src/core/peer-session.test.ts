@@ -79,9 +79,9 @@ const snapshot = { controlMode: 'live', controlRevision: 0, presentation, genera
 function harness(cryptoImpl: SessionCrypto = testCrypto) {
   const notify = vi.fn(), dispatch = vi.fn(async (_message: any): Promise<any> => ({ ok: true }));
   const session = createPeerSession(notify, dispatch, { read: async () => '', write: async () => {} }, {}, cryptoImpl);
-  async function start(sessionId = id, legacyCompatibility = false) {
+  async function start(sessionId = id) {
     await session.handle({ type: 'session.start', role: 'host', deviceId: id, ownerToken: 'b'.repeat(64), password: 'Eight-42', clipboard: false,
-      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'], legacyCompatibility } });
+      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'] } });
     const socket = Socket.instances.at(-1)!; socket.onopen?.();
     socket.receive({ type: 'paired', sessionId, role: 'host' }); await settled();
     const pc = Peer.instances.at(-1)!, control = pc.channels[0];
@@ -94,17 +94,17 @@ describe('peer session lifetime', () => {
   beforeEach(() => { vi.useFakeTimers(); Socket.instances = []; Peer.instances = []; Peer.nextLocal = undefined; vi.stubGlobal('WebSocket', Socket); vi.stubGlobal('RTCPeerConnection', Peer); });
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it.each([false, true])('negotiates large clipboard text without changing protocol (legacy=%s)', async legacy => {
+  it('negotiates large clipboard text without changing protocol', async () => {
     let text = '';
     const notify = vi.fn();
     const session = createPeerSession(notify, async () => ({ ok: true }), { read: async () => text, write: async () => {} }, {}, testCrypto);
     await session.handle({ type: 'session.start', role: 'host', deviceId: id, ownerToken: 'b'.repeat(64), password: 'Eight-42', clipboard: true,
-      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'], legacyCompatibility: legacy } });
+      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'] } });
     const socket = Socket.instances.at(-1)!; socket.onopen?.(); socket.receive({ type: 'paired', sessionId: id, role: 'host' }); await settled();
     const pc = Peer.instances.at(-1)!, control = pc.channels[0]!, clipboard = pc.channels[1]!;
     control.onopen?.(); clipboard.onopen?.();
     expect(control.send.mock.calls.slice(0, 2).map(([raw]) => JSON.parse(raw).type)).toEqual(['hello', 'capabilities']);
-    control.receive({ type: 'hello', protocol: legacy ? 4 : MIN_SUPPORTED_PROTOCOL_VERSION, sessionId: id, role: 'guest' });
+    control.receive({ type: 'hello', protocol: MIN_SUPPORTED_PROTOCOL_VERSION, sessionId: id, role: 'guest' });
     control.receive({ type: 'clipboard.enabled', enabled: true }); await settled(); pc.connect(); await settled();
     text = '\\'.repeat(MAX_CLIPBOARD_BYTES); await vi.advanceTimersByTimeAsync(500);
     expect(clipboard.send).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe('peer session lifetime', () => {
     expect(fetchSpy).not.toHaveBeenCalled(); expect(Socket.instances).toHaveLength(0); expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each([MIN_SUPPORTED_PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1])('rejects unsupported peer protocol %i without enabling a session', async protocol => {
+  it.each([4, MIN_SUPPORTED_PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1])('rejects unsupported peer protocol %i without enabling a session', async protocol => {
     const h = harness(), first = await h.start(); await first.greet(protocol);
     expect(h.notify).toHaveBeenCalledWith('transport.ended', expect.objectContaining({ failed: true, reason: 'These extensions use incompatible connection protocols. Update the older extension.' }));
     expect(h.notify.mock.calls.some(([type]) => type === 'transport.connected')).toBe(false); expect(first.pc.close).toHaveBeenCalled();
@@ -163,33 +163,11 @@ describe('peer session lifetime', () => {
     h.session.stop();
   });
 
-  it('hosts an explicitly selected legacy session without deriving keys or sending MAC fields to 0.6.6', async () => {
-    const crypto = { ...testCrypto, deriveKeys: vi.fn(testCrypto.deriveKeys), signSdp: vi.fn(testCrypto.signSdp), verifySdp: vi.fn(testCrypto.verifySdp) };
-    const h = harness(crypto), first = await h.start(id, true);
-    const sent = first.socket.send.mock.calls.map(([value]) => JSON.parse(value));
-    expect(sent[0]).toEqual({ type: 'host.open', deviceId: id, ownerToken: 'b'.repeat(64), password: 'Eight-42' });
-    expect(sent.find(message => message.type === 'signal').payload).toEqual({ type: 'offer', sdp: syntheticOfferSdp });
-    expect(first.control.send.mock.calls.map(([value]) => JSON.parse(value))).toContainEqual({ type: 'hello', protocol: 4, sessionId: id, role: 'host' });
-    first.socket.receive({ type: 'signal', sessionId: id, payload: { type: 'answer', sdp: syntheticAnswerSdp } });
-    await first.greet(4); first.pc.connect(); await settled();
-    expect(h.notify).toHaveBeenCalledWith('transport.connected', { sessionId: id });
-    expect(crypto.deriveKeys).not.toHaveBeenCalled(); expect(crypto.signSdp).not.toHaveBeenCalled(); expect(crypto.verifySdp).not.toHaveBeenCalled();
-    h.session.stop();
-    const modern = await h.start(); await modern.greet(4);
-    expect(h.notify).toHaveBeenLastCalledWith('transport.ended', expect.objectContaining({ failed: true }));
-    expect(crypto.deriveKeys).toHaveBeenCalledTimes(1);
-  });
-
-  it('joins a 0.6.6 host only in explicit compatibility mode and answers without a MAC', async () => {
+  it.each(['host', 'guest'])('rejects retired compatibility settings before opening a %s session', async role => {
     const h = harness();
-    await h.session.handle({ type: 'session.start', role: 'guest', deviceId: id, password: 'Eight-42', clipboard: false,
-      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'], legacyCompatibility: true } });
-    const socket = Socket.instances.at(-1)!; socket.onopen?.();
-    expect(socket.send.mock.calls.map(([value]) => JSON.parse(value))).toEqual([{ type: 'guest.join', deviceId: id, password: 'Eight-42' }]);
-    socket.receive({ type: 'paired', sessionId: id, role: 'guest' }); await settled();
-    socket.receive({ type: 'signal', sessionId: id, payload: { type: 'offer', sdp: syntheticOfferSdp } }); await settled();
-    expect(socket.send.mock.calls.map(([value]) => JSON.parse(value))).toContainEqual({ type: 'signal', sessionId: id, payload: { type: 'answer', sdp: syntheticAnswerSdp } });
-    h.session.stop();
+    await expect(h.session.handle({ type: 'session.start', role, deviceId: id, password: 'Eight-42', clipboard: false,
+      settings: { signalingUrl: 'http://127.0.0.1:8787', stunUrls: ['stun:example.com:3478'], legacyCompatibility: true } })).rejects.toThrow();
+    expect(Socket.instances).toHaveLength(0); expect(Peer.instances).toHaveLength(0); expect(vi.getTimerCount()).toBe(0);
   });
 
   it('never falls back to legacy authentication or accepts an unsigned answer in the default mode', async () => {

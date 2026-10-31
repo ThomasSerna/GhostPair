@@ -580,10 +580,10 @@ it('rejects cross-protocol joins and challenges without downgrading or evicting 
   currentHost.send(hostOpen(currentIdentity)); await currentHost.next('host.ready');
   for (const opening of [guestChallenge(legacyIdentity.deviceId), guestJoin(legacyIdentity.deviceId)]) {
     currentGuest.send(opening);
-    expect((await currentGuest.next('error')).code).toBe('INCOMPATIBLE_PROTOCOL');
+    expect(await currentGuest.next('error')).toMatchObject({ code: 'INCOMPATIBLE_PROTOCOL', message: 'Incompatible GhostPair versions. Update both extensions.' });
   }
   legacyGuest.send(legacyJoin(currentIdentity.deviceId));
-  expect((await legacyGuest.next('error')).code).toBe('INCOMPATIBLE_PROTOCOL');
+  expect(await legacyGuest.next('error')).toMatchObject({ code: 'INCOMPATIBLE_PROTOCOL', message: 'Incompatible GhostPair versions. Update both extensions.' });
   expect(app.server.stats.activeRooms).toBe(2);
   expect(app.server.stats.sessionsPaired).toBe(0);
   legacyGuest.send(legacyJoin(legacyIdentity.deviceId));

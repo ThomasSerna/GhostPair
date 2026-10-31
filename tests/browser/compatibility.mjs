@@ -10,6 +10,7 @@ import { startStun } from './stun.mjs';
 
 // Build the actual 0.6.6 sources, including its protocol package, without changing the current checkout.
 const legacyCommit = '87c845ca88118d127b431cb12930122e2c92cdeb';
+const currentVersion = JSON.parse(await readFile(resolve('dist/extension/manifest.json'), 'utf8')).version;
 await mkdir(artifactRoot, { recursive: true });
 const snapshot = await mkdtemp(resolve(artifactRoot, 'compatibility-legacy-'));
 const extensions = [];
@@ -25,37 +26,6 @@ const waitState = (page, predicate, label) => poll(async () => {
   return predicate(current) ? current : false;
 }, label, 30000);
 const results = [];
-let verifiedSettings = false;
-
-async function enableCompatibility(browser, settings) {
-  const popup = await browser.context.newPage();
-  try {
-    await popup.goto(`chrome-extension://${browser.id}/popup.html`);
-    await call(popup, 'ui.settings.save', { settings });
-    await call(popup, 'ui.language.set', { preference: 'en' });
-    await popup.getByRole('button', { name: 'Open settings', exact: true }).click();
-    const checkbox = popup.getByRole('checkbox', { name: /Connect with GhostPair 0\.6\.6/ });
-    assert.equal(await checkbox.isChecked(), false, 'compatibility is opt-in');
-    await checkbox.check();
-    await popup.getByRole('button', { name: 'Save', exact: true }).click();
-    await waitState(popup, s => s.settings.legacyCompatibility === true, 'compatibility saved');
-    await popup.reload();
-    await popup.getByRole('button', { name: 'Open settings', exact: true }).click();
-    assert.equal(await checkbox.isChecked(), true, 'compatibility survives reopening');
-    await popup.setViewportSize({ width: 398, height: 1000 });
-    for (const language of ['en', 'es']) {
-      await call(popup, 'ui.language.set', { preference: language });
-      await popup.waitForFunction(language => document.documentElement.lang === language, language);
-      const label = language === 'es' ? /Conectar con GhostPair 0\.6\.6/ : /Connect with GhostPair 0\.6\.6/;
-      assert.equal(await popup.getByRole('checkbox', { name: label }).isChecked(), true);
-      assert.ok(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${language} connection settings fit the shipped 398px popup`);
-      await popup.getByRole('checkbox', { name: label }).scrollIntoViewIfNeeded();
-      await popup.locator('.connection-settings button[type="submit"]').scrollIntoViewIfNeeded();
-      await popup.screenshot({ path: resolve(artifactRoot, `compatibility-settings-${language}.png`), fullPage: true });
-    }
-    await call(popup, 'ui.language.set', { preference: 'en' });
-  } finally { await popup.close(); }
-}
 
 async function videoReady(viewer) {
   await poll(() => viewer.locator('video').evaluate(video => video.readyState >= 2 && video.videoWidth > 0).catch(() => false), 'decoded shared video', 30000);
@@ -95,7 +65,7 @@ try {
   await new Promise(done => fixture.listen(0, '127.0.0.1', done));
   const url = `http://127.0.0.1:${fixture.address().port}`;
   for (const browserName of process.argv.slice(2).length ? process.argv.slice(2) : ['chrome']) {
-    for (const [hostVersion, guestVersion] of [['0.6.6', '0.7.0'], ['0.7.0', '0.6.6'], ['0.7.0', '0.7.0'], ['0.6.6', '0.6.6']]) {
+    for (const [hostVersion, guestVersion] of [['0.6.6', currentVersion], [currentVersion, '0.6.6'], [currentVersion, currentVersion], ['0.6.6', '0.6.6']]) {
       let host, guest, signal;
       const pair = `${hostVersion}-host-${guestVersion}-guest`;
       try {
@@ -113,11 +83,8 @@ try {
         await viewer.goto(`chrome-extension://${guest.id}/viewer.html`);
         for (const [browser, page, version] of [[host, hostUi, hostVersion], [guest, viewer, guestVersion]]) {
           assert.equal(await browser.worker.evaluate(() => chrome.runtime.getManifest().version), version);
-          if (mixed && version === '0.7.0' && !verifiedSettings) {
-            await enableCompatibility(browser, settings);
-            verifiedSettings = true;
-          } else await call(page, 'ui.settings.save', { settings: mixed && version === '0.7.0' ? { ...settings, legacyCompatibility: true } : settings });
-          assert.equal((await state(page)).settings.legacyCompatibility === true, mixed && version === '0.7.0');
+          await call(page, 'ui.settings.save', { settings });
+          assert.equal((await state(page)).settings.legacyCompatibility, undefined);
         }
         const source = await host.context.newPage();
         await source.goto(`${url}/${pair}`);
@@ -128,6 +95,18 @@ try {
         await viewer.getByLabel('Connection code', { exact: true }).fill(waiting.deviceId);
         await viewer.getByLabel('Password', { exact: true }).fill('Eight-42');
         await viewer.getByRole('button', { name: 'Join session', exact: true }).click();
+        if (mixed) {
+          const rejected = await waitState(viewer, s => s.status === 'error', 'mixed versions rejected');
+          assert.equal(rejected.error ?? rejected.notification?.message, 'Incompatible GhostPair versions. Update both extensions.');
+          assert.equal((await state(hostUi)).status, 'waiting', 'rejected guest does not disturb the host');
+          assert.equal(signal.stats.sessionsPaired, 0);
+          await call(hostUi, 'ui.stop');
+          await poll(() => signal.stats.activeRooms === 0, 'rejected session cleanup');
+          assert.deepEqual(errors, []);
+          const result = { browser: browserName, hostVersion, guestVersion, incompatibleRejected: true, hostPreserved: true, cleanup: true };
+          results.push(result); process.stdout.write(`${JSON.stringify(result)}\n`);
+          continue;
+        }
         await waitState(viewer, s => s.status === 'connected', 'guest connected');
         await waitState(hostUi, s => s.status === 'connected', 'host connected');
         await videoReady(viewer);

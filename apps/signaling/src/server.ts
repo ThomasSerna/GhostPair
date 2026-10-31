@@ -369,7 +369,7 @@ export function createServer(overrides: Partial<ServerConfig> = {}, store?: Devi
       error(client, 'SESSION_UNAVAILABLE', 'The session is unavailable.'); return;
     }
     if (room.legacy || !room.kdfSalt) {
-      error(client, 'INCOMPATIBLE_PROTOCOL', 'The session uses a different compatibility mode. Check the 0.6.6 option in Connection settings on GhostPair 0.7.'); return;
+      error(client, 'INCOMPATIBLE_PROTOCOL', 'Incompatible GhostPair versions. Update both extensions.'); return;
     }
     send(client, { type: 'guest.salt', deviceId: message.deviceId, salt: room.kdfSalt });
   }
@@ -385,7 +385,7 @@ export function createServer(overrides: Partial<ServerConfig> = {}, store?: Devi
       error(client, 'SESSION_UNAVAILABLE', 'The session is unavailable.'); return;
     }
     if (room.legacy !== !('protocol' in message)) {
-      error(client, 'INCOMPATIBLE_PROTOCOL', 'The session uses a different compatibility mode. Check the 0.6.6 option in Connection settings on GhostPair 0.7.'); return;
+      error(client, 'INCOMPATIBLE_PROTOCOL', 'Incompatible GhostPair versions. Update both extensions.'); return;
     }
     let attempt: symbol | undefined, candidate: Buffer | undefined;
     try {

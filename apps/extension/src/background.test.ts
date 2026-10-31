@@ -326,15 +326,25 @@ describe('background connection ownership and settings', () => {
     expect((await restarted.send('ui.status')).state).toMatchObject({ settings: GHOSTPAIR_SERVER_SETTINGS, deviceId: officialId });
     expect((await restarted.send('ui.settings.save', { settings: custom })).state.deviceId).toBe(customId);
   });
-  it('persists explicit 0.6.6 compatibility without changing the saved identity', async () => {
-    const h = await harness();
-    const before = (await h.send('ui.status')).state;
-    const settings = { ...before.settings, legacyCompatibility: true };
-    expect((await h.send('ui.settings.save', { settings })).state).toMatchObject({ settings, deviceId: before.deviceId });
+  it.each([true, false])('retires saved compatibility without changing the custom connection or identity (enabled=%s)', async legacyCompatibility => {
+    const settings = { signalingUrl: 'https://custom.example.com', stunUrls: ['stun:custom.example.com:3478'] };
+    const identity = { deviceId: 'c'.repeat(32), ownerToken: 'd'.repeat(64) };
+    const identities = { [settings.signalingUrl]: identity };
+    const h = await harness({ settings: { ...settings, legacyCompatibility }, identities, languagePreference: 'es', visualPreferences: { accentColor: '#123456' } });
+    expect((await h.send('ui.status')).state).toMatchObject({ settings, deviceId: identity.deviceId, languagePreference: 'es', visualPreferences: { accentColor: '#123456' } });
+    expect(h.stored.settings).toEqual(settings); expect(h.stored.identities).toEqual(identities);
     const restarted = await harness(h.stored);
-    expect((await restarted.send('ui.status')).state).toMatchObject({ settings });
+    expect((await restarted.send('ui.status')).state).toMatchObject({ settings, deviceId: identity.deviceId });
     await restarted.send('ui.host.start', { password: 'Eight-42' });
-    expect((await restarted.send('ui.settings.save', { settings: before.settings })).ok).toBe(false);
+    expect(restarted.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'session.start', settings }));
+    await restarted.send('ui.stop');
+    expect((await restarted.send('ui.settings.save', { settings: { ...settings, legacyCompatibility: true } })).ok).toBe(false);
+  });
+  it('does not discard unrelated invalid saved fields during the compatibility migration', async () => {
+    const settings = { ...GHOSTPAIR_SERVER_SETTINGS, legacyCompatibility: true, unexpected: true };
+    const h = await harness({ settings });
+    expect(h.stored.settings).toEqual(settings);
+    expect(h.browser.storage.local.set.mock.calls.some(([value]) => 'settings' in value)).toBe(false);
   });
 
   it('rejects connection settings changes throughout an active session', async () => {

@@ -22,6 +22,13 @@ it('localizes dynamic errors and hides unknown browser diagnostics from user cop
   expect(translateRuntimeMessage('en', 'Demasiados mensajes.')).toBe('Too many messages.');
 });
 
+it('replaces the retired server compatibility instructions in both languages', () => {
+  const oldMessage = 'The session uses a different compatibility mode. Check the 0.6.6 option in Connection settings on GhostPair 0.7.';
+  const currentMessage = 'Incompatible GhostPair versions. Update both extensions.';
+  expect(translateRuntimeMessage('en', oldMessage)).toBe(currentMessage);
+  expect(translateRuntimeMessage('es', oldMessage)).toBe(translateRuntimeMessage('es', currentMessage));
+});
+
 it('uses validation issue codes and fields instead of displaying Zod JSON', () => {
   const invalid = [
     [PasswordSchema.safeParse('short'), 'Use at least 8 characters.'],

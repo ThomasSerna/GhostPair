@@ -99,7 +99,13 @@ const ready = (async () => {
   const preferences = VisualPreferencesSchema.safeParse(storedPreferences);
   visualPreferences = preferences.success ? preferences.data : VisualPreferencesSchema.parse({});
   if (saved.visualPreferences && preferences.success) await chrome.storage.local.set({ visualPreferences });
-  const parsed = SettingsSchema.safeParse(saved.settings);
+  let storedSettings = saved.settings;
+  if (storedSettings && typeof storedSettings === 'object' && !Array.isArray(storedSettings) && Object.hasOwn(storedSettings, 'legacyCompatibility')) {
+    const { legacyCompatibility: _retired, ...connection } = storedSettings as Record<string, unknown>;
+    const migrated = SettingsSchema.safeParse(connection);
+    if (migrated.success) { storedSettings = migrated.data; await chrome.storage.local.set({ settings: storedSettings }); }
+  }
+  const parsed = SettingsSchema.safeParse(storedSettings);
   const settings = parsed.success ? parsed.data : defaults;
   const identity = (saved.identities as Record<string, { deviceId: string }> | undefined)?.[settings.signalingUrl];
   const previous = (await chrome.storage.session.get('appState')).appState as AppState | undefined;

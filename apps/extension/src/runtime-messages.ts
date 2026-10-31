@@ -68,7 +68,6 @@ export const spanishRuntimeMessages = {
   'Incompatible GhostPair versions. Update both extensions.': 'Las versiones de GhostPair no son compatibles. Actualiza ambas extensiones.',
   'The extension and signaling server use incompatible connection protocols. Update the extension or server.': 'La extensión y el servidor de conexión usan protocolos incompatibles. Actualiza la extensión o el servidor.',
   'These extensions use incompatible connection protocols. Update the older extension.': 'Estas extensiones usan protocolos de conexión incompatibles. Actualiza la extensión más antigua.',
-  'The session uses a different compatibility mode. Check the 0.6.6 option in Connection settings on GhostPair 0.7.': 'La sesión usa otro modo de compatibilidad. Revisa la opción de 0.6.6 en la configuración de conexión de GhostPair 0.7.',
   'Invalid drag destination.': 'El destino de arrastre no es válido.',
   'Invalid drag token.': 'El identificador de arrastre no es válido.',
   'Invalid dragged text.': 'El texto arrastrado no es válido.',
@@ -213,6 +212,7 @@ export function validationMessage(error: unknown): string {
 }
 
 export function translateRuntimeMessage(locale: Locale, raw: string): string {
+  if (raw === 'The session uses a different compatibility mode. Check the 0.6.6 option in Connection settings on GhostPair 0.7.') raw = 'Incompatible GhostPair versions. Update both extensions.';
   const message = raw === 'Demasiados mensajes.' ? 'Too many messages.' : raw === 'Servidor detenido.' ? 'The server closed the connection. Check settings or start a new session.' : raw;
   if (Object.hasOwn(spanishRuntimeMessages, message)) return locale === 'es' ? spanishRuntimeMessages[message as keyof typeof spanishRuntimeMessages] : message;
   const registration = /^The connection server could not set up GhostPair \((\d{3})\)\. Check the connection settings and try again\.$/.exec(message);
