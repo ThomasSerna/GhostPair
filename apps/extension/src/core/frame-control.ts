@@ -183,7 +183,7 @@ export class FrameControl {
   }
 
   private message(p: Presentation, frame: Frame, operation: string, fields: object = {}): Promise<any> {
-    return chrome.tabs.sendMessage(p.tabId, { target: 'ghostpair.dom', captureId: p.captureId, generation: p.generation, controlRevision: this.configuration.revision, operation, ...fields }, { documentId: frame.documentId });
+    return chrome.tabs.sendMessage(p.tabId, { target: 'ghostpair.dom', captureId: p.captureId, generation: p.generation, controlRevision: operation === 'dispose' ? undefined : this.configuration.revision, operation, ...fields }, { documentId: frame.documentId });
   }
   private check(p: Presentation, revision: number) {
     if (this.presentation !== p || this.revision !== revision || !this.usable(p)) throw changed();

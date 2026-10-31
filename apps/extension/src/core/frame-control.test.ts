@@ -378,16 +378,62 @@ it('disposes every document on clear with the original presentation generation',
   await expect(h.control.execute(h.input())).rejects.toThrow('changed');
 });
 
-it('disposes an installation that finishes after its capture was cleared', async () => {
+it.each(['clear', 'navigation'])('disposes a delayed revision-zero installation after a mode change and %s', async cancellation => {
   const h = harness(), gate = Promise.withResolvers<any>(), entered = Promise.withResolvers<void>();
+  let disposed = false;
+  const original = h.sendMessage.getMockImplementation()!;
+  h.sendMessage.mockImplementation(async (...args) => {
+    const [, message, target] = args;
+    if (target.documentId === 'a' && message.operation === 'dispose') {
+      if (message.captureId !== p.captureId || message.generation !== p.generation || message.controlRevision !== undefined && message.controlRevision !== 0) return { ok: false };
+      disposed = true;
+    }
+    return original(...args);
+  });
   h.scripting.executeScript.mockImplementation(async args => {
     if (args.target.documentIds[0] === 'a') { entered.resolve(); return gate.promise; }
     return [{ documentId: args.target.documentIds[0], result: {} }];
   });
-  const binding = h.control.bind(p); await entered.promise; await h.control.clear();
+  const binding = h.control.bind(p); await entered.promise;
+  const initial = h.scripting.executeScript.mock.calls.at(-1)![0].args[3];
+  await h.control.configure({ ...initial, mode: 'visual', revision: 1 });
+  if (cancellation === 'clear') await h.control.clear();
+  else h.navigation.onBeforeNavigate.emit({ tabId: p.tabId, frameId: 1 });
   gate.resolve([{ documentId: 'a', result: {} }]); await binding;
-  expect(h.operations.some(o => o.id === 'a' && o.message.operation === 'dispose' && o.message.generation === p.generation)).toBe(true);
+  expect(disposed).toBe(true);
+  expect(h.operations.some(o => o.id === 'a' && o.message.operation === 'dispose' && o.message.generation === p.generation && o.message.controlRevision === undefined)).toBe(true);
   await expect(h.control.execute(h.input())).rejects.toThrow('changed'); expect(h.committed).toEqual([]);
+  await h.control.clear();
+});
+
+it('keeps a newer installation when a delayed old installation requests disposal', async () => {
+  const h = harness(), gate = Promise.withResolvers<any>(), entered = Promise.withResolvers<void>();
+  let installedGeneration = p.generation;
+  let staleDisposalRejected = false;
+  h.scripting.executeScript.mockImplementation(async args => {
+    const documentId = args.target.documentIds[0];
+    if (documentId === 'a') {
+      installedGeneration = args.args[1];
+      if (installedGeneration === p.generation) { entered.resolve(); return gate.promise; }
+    }
+    return [{ documentId, result: {} }];
+  });
+  const original = h.sendMessage.getMockImplementation()!;
+  h.sendMessage.mockImplementation(async (...args) => {
+    if (args[2].documentId === 'a' && args[1].operation === 'dispose') {
+      if (args[1].generation !== installedGeneration) { staleDisposalRejected = true; return { ok: false }; }
+      installedGeneration = -1;
+    }
+    return original(...args);
+  });
+  const binding = h.control.bind(p); await entered.promise; await h.control.clear();
+  const next = { ...p, generation: p.generation + 1 };
+  const rebinding = h.control.bind(next); installedGeneration = next.generation;
+  gate.resolve([{ documentId: 'a', result: {} }]); await Promise.all([binding, rebinding]);
+  expect(staleDisposalRejected).toBe(true);
+  expect(installedGeneration).toBe(next.generation);
+  expect(h.sendMessage).toHaveBeenCalledWith(p.tabId, expect.objectContaining({ operation: 'dispose', captureId: p.captureId, generation: p.generation }), { documentId: 'a' });
+  await h.control.clear();
 });
 
 async function localHarness() {
