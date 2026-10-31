@@ -204,7 +204,7 @@ async function inspectInstallation(page, width) {
   await page.waitForURL(target => target.hash === '#self-hosting');
   const hosting = page.locator('details#self-hosting');
   await page.waitForFunction(() => document.getElementById('self-hosting').open);
-  for (const pattern of [/Docker/, /SQLite/, /PostgreSQL/, /Render/, /80/, /443/, /3478/, /\/health/, /\/ready/, /backup|back up/i]) assert.match(await hosting.textContent(), pattern);
+  for (const pattern of [/Docker/, /SQLite/, /PostgreSQL/, /Heroku/, /80/, /443/, /3478/, /\/health/, /\/ready/, /backup|back up/i]) assert.match(await hosting.textContent(), pattern);
   const commands = (await hosting.locator('pre').allTextContents()).join('\n');
   for (const pattern of [/SIGNAL_DOMAIN=pair\.example\.org/, /VITE_SIGNALING_URL=https:\/\/pair\.example\.org/, /VITE_STUN_URLS=stun:pair\.example\.org:3478/]) assert.match(commands, pattern);
 

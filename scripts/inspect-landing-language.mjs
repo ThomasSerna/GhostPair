@@ -8,12 +8,25 @@ const browser = await launchHeadlessBrowser();
 const output=resolve('tests/browser/.artifacts/site-language');await mkdir(output,{recursive:true});
 try {
  for(const width of [1440,390,320]) {
-  const context=await browser.newContext({locale:'es-CO',viewport:{width,height:900},reducedMotion:'reduce'});
+  const context=await browser.newContext({locale:'es-CO',viewport:{width,height:900},hasTouch:width<800,reducedMotion:'reduce'});
   for(const view of ['home','installation','explore']) {
    const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:5196/'+(view==='home'?'':'?view='+view));await page.locator('main:not([aria-busy=true]) h1').first().waitFor();
    assert.equal(await page.locator('html').getAttribute('lang'),'es');
    assert.equal(await page.getByLabel('Idioma',{exact:true}).inputValue(),'auto');
+   assert.deepEqual(await page.locator('.site-language option').allTextContents(),['Automático','English','Español']);
+   const control=page.locator('.site-language-control'),bounds=await control.boundingBox();
+   assert.equal(bounds.width,width<800?40:32);assert.equal(bounds.height,bounds.width);
+   assert.equal(await control.locator('.icon').evaluate(icon=>icon.getBoundingClientRect().width),18);
+   assert.equal(await control.locator('select').evaluate(select=>getComputedStyle(select).opacity),'0','closed control shows only its icon');
+   if(view==='home'&&width===1440) {
+    await page.getByLabel('Idioma',{exact:true}).focus();
+    assert.equal(await control.evaluate(label=>getComputedStyle(label).outlineStyle),'solid');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.documentElement.lang==='en');
+    await page.getByLabel('Language',{exact:true}).selectOption('auto');
+    await page.waitForFunction(()=>document.documentElement.lang==='es');
+   }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${view} overflow at ${width}`);
    if(view==='explore') {
     const feedback=page.getByTestId('demo-message');

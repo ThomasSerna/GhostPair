@@ -11,7 +11,7 @@ type View = "home" | "installation" | "explore";
 
 function SiteHeader({ view }: { view: View }) {
   const t = useTranslation();
-  const { preference, setPreference, browserLocale, error } = useLanguage();
+  const { preference, setPreference, error } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const home = view === "home" ? "" : "./";
@@ -32,7 +32,7 @@ function SiteHeader({ view }: { view: View }) {
       <a href="?view=installation" aria-current={view === "installation" ? "page" : undefined} onClick={() => setMenuOpen(false)}>{t("Installation")}</a>
       <a href="?view=explore" aria-current={view === "explore" ? "page" : undefined} onClick={() => setMenuOpen(false)}>{t("Explore")}</a>
     </nav>
-    <label className="site-language"><span className="sr-only">{t('Language')}</span><select aria-label={t('Language')} value={preference} onChange={event => setPreference(event.target.value as Preference)}><option value="auto">{t('Automatic ({language})', { language: browserLocale === 'es' ? 'Español' : 'English' })}</option><option value="en" lang="en">English</option><option value="es" lang="es">Español</option></select>{error && <span role="alert">{t(error)}</span>}</label>
+    <div className="site-language"><label className="site-language-control" title={t('Language')}><Icon name="language" /><span className="sr-only">{t('Language')}</span><select aria-label={t('Language')} value={preference} onChange={event => setPreference(event.target.value as Preference)}><option value="auto">{t('Automatic')}</option><option value="en" lang="en">English</option><option value="es" lang="es">Español</option></select></label>{error && <span role="alert">{t(error)}</span>}</div>
     <button className="menu-toggle" ref={menuButton} type="button" aria-expanded={menuOpen} aria-controls="main-nav" aria-label={menuOpen ? t("Close navigation") : t("Open navigation")} onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? "close" : "menu"} /></button>
   </header>;
 }

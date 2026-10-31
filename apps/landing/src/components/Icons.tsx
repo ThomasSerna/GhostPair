@@ -9,6 +9,7 @@ type IconName =
   | "shield"
   | "close"
   | "menu"
+  | "language"
   | "copy"
   | "plus"
   | "external";
@@ -30,6 +31,7 @@ const paths: Record<Exclude<IconName, "github">, ReactNode> = {
   ),
   close: <path d="m6 6 12 12M6 18 18 6" />,
   menu: <path d="M4 8h16M4 16h16" />,
+  language: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,
   copy: <><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M16 8V3H3v13h5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   external: <path d="M8 5H5v14h14v-3M12 5h7v7M10 14l9-9" />,
