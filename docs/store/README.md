@@ -18,7 +18,7 @@ To regenerate on Windows with Chrome installed, run `npm run build`, then `node 
 
 Inspect every image before upload: no real browsing data, credentials, actual connection codes or personal clipboard contents. Any shown code must belong to a disposable synthetic test installation. These local captures do not verify native browser permission prompts, capture indicators, Windows clipboard behavior or sessions between separate computers/networks. Follow [Validation](../validation.md) for those checks.
 
-Confirm the images and `metadata.json` match the submitted 0.6.6 package; regenerate captures after any visible interface change. The active signaling origin is `https://ghostpair-3c9f3903aad3.herokuapp.com`. Local screenshot generation does not establish production WebRTC connectivity, store publication or support for every network.
+The current images and `metadata.json` describe the 0.6.6 package. Confirm they match the exact package submitted; regenerate captures after any visible interface change. The active signaling origin is `https://ghostpair-3c9f3903aad3.herokuapp.com`. Local screenshot generation does not establish production WebRTC connectivity, store publication or support for every network.
 
 ## Upload details
 
