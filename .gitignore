@@ -16,3 +16,6 @@ test-results/
 
 tests/server/.artifacts/
 .impeccable/review/
+
+graphify-out/
+.graphifyignore
