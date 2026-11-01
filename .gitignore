@@ -19,3 +19,4 @@ tests/server/.artifacts/
 
 graphify-out/
 .graphifyignore
+.codex/
